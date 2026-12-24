@@ -1,0 +1,141 @@
+# Runs on pull requests and by hand. Every RID is compiled on its own runner, one job packs them together, and
+# each RID then smoke-tests the finished packages. Publishing to nuget.org only happens when asked for.
+name: Build static libraries
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the packages to nuget.org
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  PYTHONUTF8: 1
+  # Linux steps run in the toolchain image, with a home directory the runner's user can write to.
+  CONTAINER_ARGS: >-
+    -e HOME=/work/.native/home -e DOTNET_CLI_HOME=/work/.native/home -e DOTNET_CLI_TELEMETRY_OPTOUT=1
+    -w /work nativestatic-linux
+
+jobs:
+  native:
+    name: native ${{ matrix.rid }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix: &platforms
+        include:
+          - { rid: linux-x64, runner: ubuntu-24.04 }
+          - { rid: linux-arm64, runner: ubuntu-24.04-arm }
+          - { rid: win-x64, runner: windows-2025 }
+          - { rid: win-arm64, runner: windows-11-arm }
+          - { rid: osx-x64, runner: macos-15-intel }
+          - { rid: osx-arm64, runner: macos-latest }
+    steps:
+      - uses: actions/checkout@v4
+
+      - if: runner.os == 'Linux'
+        run: |
+          mkdir -p .native/home
+          docker build -t nativestatic-linux -f build/Dockerfile.linux build/
+          # shellcheck disable=SC2086  # CONTAINER_ARGS is split on purpose
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work $CONTAINER_ARGS dotnet run build/build.cs -- native
+
+      - if: runner.os != 'Linux'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - if: runner.os != 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      # Skia's Ninja files call `python3`; on Windows only python.exe exists.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $python = (Get-Command python).Source
+          Copy-Item $python (Join-Path (Split-Path $python) 'python3.exe') -ErrorAction SilentlyContinue
+          git config --global core.longpaths true
+      - if: runner.os != 'Linux'
+        run: dotnet run build/build.cs -- native
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.rid }}
+          path: |
+            artifacts/native
+            artifacts/licenses
+          if-no-files-found: error
+
+  pack:
+    needs: native
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: artifacts
+          merge-multiple: true
+      - run: dotnet run build/build.cs -- pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  smoke:
+    name: smoke ${{ matrix.rid }}
+    needs: pack
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: *platforms
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages
+      - if: runner.os == 'Linux'
+        run: |
+          mkdir -p .native/home
+          docker build -t nativestatic-linux -f build/Dockerfile.linux build/
+          # shellcheck disable=SC2086  # CONTAINER_ARGS is split on purpose
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/work $CONTAINER_ARGS dotnet run build/build.cs -- smoke
+      - if: runner.os != 'Linux'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - if: runner.os != 'Linux'
+        run: dotnet run build/build.cs -- smoke
+
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: smoke
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - run: dotnet nuget push "packages/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

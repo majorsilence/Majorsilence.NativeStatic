@@ -1,0 +1,51 @@
+<Project>
+
+  <PropertyGroup>
+    <_NativeStaticSkiaDir>$(MSBuildThisFileDirectory)../static/$(RuntimeIdentifier)/</_NativeStaticSkiaDir>
+  </PropertyGroup>
+
+  <!-- Nothing changes unless this is a NativeAOT publish for a RID the package carries. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' != '' and Exists('$(_NativeStaticSkiaDir)')">
+    <_NativeStaticSkia>true</_NativeStaticSkia>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_NativeStaticSkia)' == 'true'">
+    <DirectPInvoke Include="libSkiaSharp" />
+  </ItemGroup>
+
+  <!-- The Skia archives refer to each other in circles, hence the group. -->
+  <ItemGroup Condition="'$(_NativeStaticSkia)' == 'true' and $(RuntimeIdentifier.StartsWith('linux-'))">
+    <_NativeStaticSkiaArchive Include="$(_NativeStaticSkiaDir)*.a" />
+    <LinkerArg Include="-Wl,--start-group" />
+    <LinkerArg Include="@(_NativeStaticSkiaArchive->'&quot;%(FullPath)&quot;')" />
+    <LinkerArg Include="-Wl,--end-group" />
+    <NativeSystemLibrary Include="stdc++;fontconfig;freetype" />
+  </ItemGroup>
+
+  <!-- Apple's linker resolves the circular references without a group. -->
+  <ItemGroup Condition="'$(_NativeStaticSkia)' == 'true' and $(RuntimeIdentifier.StartsWith('osx-'))">
+    <NativeLibrary Include="$(_NativeStaticSkiaDir)*.a" />
+    <NativeSystemLibrary Include="c++" />
+    <LinkerArg Include="-framework AppKit;-framework CoreFoundation;-framework CoreGraphics;-framework CoreServices;-framework CoreText;-framework Foundation;-framework OpenGL" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(_NativeStaticSkia)' == 'true' and $(RuntimeIdentifier.StartsWith('win-'))">
+    <NativeLibrary Include="$(_NativeStaticSkiaDir)*.lib" />
+    <LinkerArg Include="gdi32.lib;user32.lib;ole32.lib;oleaut32.lib;usp10.lib;fontsub.lib;dwrite.lib;windowscodecs.lib;opengl32.lib;shell32.lib" />
+  </ItemGroup>
+
+  <Target Name="_NativeStaticSkiaCheckVersion" AfterTargets="ResolvePackageAssets" Condition="'$(_NativeStaticSkia)' == 'true'">
+    <ItemGroup>
+      <_NativeStaticSkiaManaged Include="@(RuntimeCopyLocalItems)" Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'SkiaSharp'" />
+    </ItemGroup>
+    <Error Condition="'@(_NativeStaticSkiaManaged)' != '' and '%(_NativeStaticSkiaManaged.NuGetPackageVersion)' != '$(NativeStaticSkiaSharpVersion)'"
+           Text="Majorsilence.NativeStatic.SkiaSharp was built from SkiaSharp $(NativeStaticSkiaSharpVersion), but %(_NativeStaticSkiaManaged.NuGetPackageVersion) is referenced. The two must match." />
+  </Target>
+
+  <Target Name="_NativeStaticSkiaDropDynamic" AfterTargets="ComputeResolvedFileToPublishList" Condition="'$(_NativeStaticSkia)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'libSkiaSharp' and '%(Extension)' != '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

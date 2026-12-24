@@ -1,0 +1,72 @@
+# Majorsilence.NativeStatic
+
+Static builds of SkiaSharp's and HarfBuzzSharp's native libraries, packaged so a NativeAOT publish links them
+into the executable. No `libSkiaSharp` or `libHarfBuzzSharp` file is published beside it.
+
+Background and plan: [Majorsilence.Forms#862](https://github.com/majorsilence/Majorsilence.Forms/issues/862).
+The packages do not depend on Majorsilence.Forms; any SkiaSharp application can use them.
+
+## Status
+
+| RID | State |
+|---|---|
+| linux-x64, linux-arm64 | Scripted; not yet built end to end |
+| win-x64, win-arm64 | Scripted; not yet built |
+| osx-x64, osx-arm64 | Scripted; not yet built |
+| ANGLE, libAvaloniaNative | Not started |
+
+One package carries every RID. For an **Avalonia** app these packages are not yet enough for a single file on
+Windows, which also needs ANGLE (`av_libglesv2.dll`), or on macOS, which also needs `libAvaloniaNative.dylib`.
+The macOS archives are built without Metal, which Avalonia uses by default there.
+
+## Use
+
+```xml
+<PropertyGroup>
+  <PublishAot>true</PublishAot>
+</PropertyGroup>
+<ItemGroup>
+  <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp" Version="4.159.0.1" />
+  <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp" Version="15.0.0.1001" />
+</ItemGroup>
+```
+
+The referenced `SkiaSharp` version must be exactly the one the archives were built from; the build fails
+otherwise. Without `PublishAot` the packages change nothing.
+
+The operating system's libraries stay dynamic. On Linux that includes fontconfig and FreeType, and linking needs
+their development packages (`libfontconfig1-dev`, `libfreetype-dev`). Archives built on Ubuntu 24.04 set the
+oldest glibc the application can run on.
+
+## Publish
+
+The workflow pushes to nuget.org with [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing),
+so the repository holds no API key. It needs two things set up once:
+
+- A trusted publishing policy on nuget.org: repository owner `majorsilence`, repository `Majorsilence.NativeStatic`,
+  workflow file `build.yml`, no environment.
+- A repository variable `NUGET_USER` holding the nuget.org profile name that owns the policy.
+
+Then run **Build static libraries** from `main` with **publish** ticked.
+
+## Build
+
+CI builds every RID. To build one locally, run from the repository root. Linux, in the container that CI uses:
+
+```sh
+mkdir -p .native/home
+docker build -t nativestatic-linux -f build/Dockerfile.linux build/
+docker run --rm --user $(id -u):$(id -g) -e HOME=/work/.native/home -e DOTNET_CLI_HOME=/work/.native/home -v "$PWD":/work -w /work nativestatic-linux \
+    sh -c 'dotnet run build/build.cs -- native && dotnet run build/build.cs -- pack && dotnet run build/build.cs -- smoke'
+```
+
+Windows needs Visual Studio's C++ tools, LLVM, Python 3 (also callable as `python3`) and the .NET 10 SDK; macOS
+needs Xcode, Python 3 and the .NET 10 SDK. On both, run the three steps directly. A local `pack` holds only the
+RIDs built on that machine.
+
+`native-lock.json` pins the upstream versions, the `mono/skia` commit and the package versions.
+
+## Credits
+
+The GN arguments follow [Corona-Studio/SkiaSharp.Native](https://github.com/Corona-Studio/SkiaSharp.Native) (MIT).
+Skia and its dependencies keep their own licenses, which are packed into each package under `licenses/`.

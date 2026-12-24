@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PublishAot>true</PublishAot>
+    <RestoreAdditionalProjectSources>$(MSBuildThisFileDirectory)../artifacts/packages</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="$(SkiaSharpVersion)" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="$(SkiaSharpVersion)" />
+    <!-- Deliberately the older managed HarfBuzzSharp that Avalonia 12.2 asks for, over the newer native archive. -->
+    <PackageReference Include="HarfBuzzSharp" Version="8.3.1.3" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.1.3" />
+    <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp" Version="$(SkiaPackageVersion)" />
+    <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp" Version="$(HarfBuzzPackageVersion)" />
+  </ItemGroup>
+
+</Project>
