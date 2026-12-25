@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Content-only package: the static ANGLE libraries and the targets that link them in place of av_libGLESv2.dll. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- The package version follows Avalonia's, whose last part is too large for an assembly version. -->
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <PackageId>Majorsilence.NativeStatic.ANGLE.Win32</PackageId>
+    <Authors>Majorsilence</Authors>
+    <Description>Static ANGLE (Direct3D 11) libraries for single-file NativeAOT publishing of Avalonia applications.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/majorsilence/Majorsilence.NativeStatic</RepositoryUrl>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Natives>$(MSBuildThisFileDirectory)../artifacts/angle/</Natives>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../artifacts/angle-licenses/**/*" Pack="true" PackagePath="licenses/" />
+    <None Include="ANGLE.targets" Pack="true" PackagePath="buildTransitive/$(PackageId).targets" />
+    <!-- Filled in by the targets file so the version check knows what the libraries were built from. -->
+    <None Include="$(IntermediateOutputPath)$(PackageId).props" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(Natives)win-x64/*.lib" Pack="true" PackagePath="static/win-x64/" />
+    <None Include="$(Natives)win-arm64/*.lib" Pack="true" PackagePath="static/win-arm64/" />
+  </ItemGroup>
+
+  <Target Name="WriteUpstreamVersion" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+    <WriteLinesToFile File="$(IntermediateOutputPath)$(PackageId).props" Overwrite="true"
+                      Lines="&lt;Project&gt;&lt;PropertyGroup&gt;&lt;NativeStaticAngleNativesVersion&gt;$(UpstreamVersion)&lt;/NativeStaticAngleNativesVersion&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;" />
+  </Target>
+
+</Project>

@@ -6,6 +6,8 @@ using SkiaSharp;
 // Raster drawing never touches the GPU backend, so without this call the Metal code is not linked at all.
 if (OperatingSystem.IsMacOS ())
     CheckMetal ();
+if (OperatingSystem.IsWindows ())
+    CheckAngle ();
 
 using var typeface = SKTypeface.Default;
 using var font = new SKFont (typeface, 32);
@@ -60,3 +62,24 @@ static extern IntPtr Selector (string name);
 
 [DllImport ("/usr/lib/libobjc.dylib", EntryPoint = "objc_msgSend")]
 static extern IntPtr Send (IntPtr receiver, IntPtr selector);
+
+// Avalonia's only import from ANGLE is EGL_GetProcAddress; everything else is looked up through it. Initialising a
+// Direct3D 11 display on WARP, the software device, runs the renderer on machines that have no GPU.
+static unsafe void CheckAngle ()
+{
+    var getDisplay = (delegate* unmanaged<int, IntPtr, int*, IntPtr>) EGL_GetProcAddress ("eglGetPlatformDisplayEXT");
+    var initialize = (delegate* unmanaged<IntPtr, int*, int*, int>) EGL_GetProcAddress ("eglInitialize");
+    if (getDisplay == null || initialize == null)
+        throw new InvalidOperationException ("ANGLE's entry points could not be found.");
+
+    // EGL_PLATFORM_ANGLE_ANGLE; type D3D11; device type WARP; EGL_NONE.
+    var attributes = stackalloc int[] { 0x3203, 0x3208, 0x3209, 0x320B, 0x3038 };
+    var display = getDisplay (0x3202, IntPtr.Zero, attributes);
+    int major, minor;
+    if (display == IntPtr.Zero || initialize (display, &major, &minor) == 0)
+        throw new InvalidOperationException ("Unable to initialise ANGLE on Direct3D 11.");
+    Console.WriteLine ($"angle: EGL {major}.{minor} on Direct3D 11");
+}
+
+[DllImport ("av_libGLESv2.dll", CharSet = CharSet.Ansi)]
+static extern IntPtr EGL_GetProcAddress (string name);

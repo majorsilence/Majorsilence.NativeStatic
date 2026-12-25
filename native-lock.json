@@ -3,5 +3,8 @@
   "harfBuzzSharpVersion": "15.0.0.100",
   "skiaCommit": "b2cfee470d3dd16c94fdc84e68184795aead852e",
   "skiaPackageVersion": "4.159.0.1",
-  "harfBuzzPackageVersion": "15.0.0.1001"
+  "harfBuzzPackageVersion": "15.0.0.1001",
+  "angleNativesVersion": "2.1.27548.20260419",
+  "angleCommit": "1c89805903c1482166356d3b950d474973180e61",
+  "anglePackageVersion": "2.1.27548.202604191"
 }

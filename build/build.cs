@@ -1,5 +1,6 @@
 // Builds, packs and smoke-tests the static libraries. Run from the repository root:
 //   dotnet run build/build.cs -- native   (hours of disk and CPU: fetches and compiles Skia for this machine's RID)
+//   dotnet run build/build.cs -- angle x64|arm64   (Windows only: fetches and compiles ANGLE as a static library)
 //   dotnet run build/build.cs -- pack     (packs every artifacts/native/<rid> present into NuGet packages)
 //   dotnet run build/build.cs -- smoke    (NativeAOT publishes smoke/ against those packages and runs it)
 // The GN arguments follow Corona-Studio/SkiaSharp.Native (MIT).
@@ -33,13 +34,16 @@ var natives = Path.Combine (root, "artifacts", "native");
 var libraries = Path.Combine (natives, rid);
 var licenses = Path.Combine (root, "artifacts", "licenses");
 var packages = Path.Combine (root, "artifacts", "packages");
+var angles = Path.Combine (root, "artifacts", "angle");
+var angleLicenses = Path.Combine (root, "artifacts", "angle-licenses");
 var python = windows ? "python" : "python3";
 
 switch (args.FirstOrDefault ()) {
     case "native": await Native (); break;
+    case "angle": Angle (args.ElementAtOrDefault (1) ?? arch); break;
     case "pack": Pack (); break;
     case "smoke": Smoke (); break;
-    default: throw new ArgumentException ("Expected one of: native, pack, smoke.");
+    default: throw new ArgumentException ("Expected one of: native, angle, pack, smoke.");
 }
 
 async Task Native ()
@@ -193,6 +197,92 @@ string GnArguments ()
     return string.Join ('\n', lines) + '\n';
 }
 
+// The source Avalonia builds av_libGLESv2.dll from, with the same backends (Direct3D 11 only), as a static library.
+// Both architectures build on an x64 machine, as Avalonia's do.
+void Angle (string targetCpu)
+{
+    if (!windows)
+        throw new PlatformNotSupportedException ("ANGLE is only built for Windows.");
+    if (targetCpu is not ("x64" or "arm64"))
+        throw new ArgumentException ("Expected x64 or arm64.");
+
+    var work = Path.Combine (root, ".native");
+    var depotTools = Path.Combine (work, "depot_tools");
+    var angle = Path.Combine (work, "angle");
+    Directory.CreateDirectory (work);
+    Environment.SetEnvironmentVariable ("DEPOT_TOOLS_WIN_TOOLCHAIN", "0");   // Use the installed Visual Studio.
+    Environment.SetEnvironmentVariable ("PATH", depotTools + ";" + Environment.GetEnvironmentVariable ("PATH"));
+    // depot_tools are batch files, which only cmd can start.
+    void Tool (string directory, params string[] command) => Run (directory, "cmd", ["/d", "/c", .. command]);
+
+    if (!Directory.Exists (depotTools))
+        Run (work, "git", "clone", "--depth=1", "https://chromium.googlesource.com/chromium/tools/depot_tools.git", depotTools);
+    if (!Directory.Exists (angle)) {
+        Run (work, "git", "init", "--object-format=sha1", angle);
+        Run (angle, "git", "fetch", "--depth=1", "https://github.com/AvaloniaUI/angle.git", Pin ("angleCommit"));
+        Run (angle, "git", "checkout", "--detach", "FETCH_HEAD");
+    }
+    Tool (angle, "python", "scripts/bootstrap.py");
+    Tool (angle, "gclient", "sync", "--no-history", "--shallow");
+
+    // Without this the library would hold only its own objects, and not ANGLE's translator and renderer.
+    var buildFile = Path.Combine (angle, "BUILD.gn");
+    var build = File.ReadAllText (buildFile);
+    const string target = "angle_static_library(\"libGLESv2_static\") {";
+    const string complete = target + "\n  complete_static_lib = true";
+    if (!build.Contains (complete)) {
+        if (!build.Contains (target))
+            throw new InvalidOperationException ("ANGLE's BUILD.gn changed; review the static library patch.");
+        File.WriteAllText (buildFile, build.Replace (target, complete));
+    }
+
+    var targetRid = "win-" + targetCpu;
+    var output = Path.Combine (angle, "out", targetRid);
+    Directory.CreateDirectory (output);
+    File.WriteAllText (Path.Combine (output, "args.gn"), string.Join ('\n',
+        "target_os=\"win\"",
+        $"target_cpu=\"{targetCpu}\"",
+        "is_debug=false",
+        "is_component_build=false",
+        "symbol_level=0",
+        // NativeAOT links the MSVC runtime, so ANGLE has to use MSVC's C++ library and not Chromium's.
+        "use_custom_libcxx=false",
+        "dcheck_always_on=false",
+        "angle_assert_always_on=false",
+        "angle_enable_d3d9=false",
+        "angle_enable_gl=false",
+        "angle_enable_gl_desktop_backend=false",
+        "angle_enable_metal=false",
+        "angle_enable_null=false",
+        "angle_enable_swiftshader=false",
+        "angle_enable_vulkan=false",
+        "angle_enable_wgpu=false") + "\n");
+    Tool (angle, "gn", "gen", $"out/{targetRid}");
+    Tool (angle, "autoninja", "-C", $"out/{targetRid}", "libGLESv2_static");
+
+    var destination = Path.Combine (angles, targetRid);
+    Directory.CreateDirectory (destination);
+    File.Copy (Path.Combine (output, "obj", "libGLESv2_static.lib"), Path.Combine (destination, "libGLESv2_static.lib"), overwrite: true);
+    CollectAngleLicenses (angle);
+}
+
+// The source tree holds far more than gets linked, so take the licenses of what is in it apart from build tools.
+void CollectAngleLicenses (string angle)
+{
+    var roots = new[] { "src/third_party", "src/common/third_party", "third_party/zlib", "third_party/astc-encoder" };
+    var files = Directory.EnumerateFiles (angle, "LICENSE*").ToList ();
+    foreach (var directory in roots.Select (r => Path.Combine (angle, r)).Where (Directory.Exists))
+        files.AddRange (Directory.EnumerateFiles (directory, "*", SearchOption.AllDirectories).Where (f => {
+            var name = Path.GetFileName (f).ToUpperInvariant ();
+            return name.StartsWith ("LICENSE") || name.StartsWith ("COPYING") || name.StartsWith ("NOTICE");
+        }));
+    foreach (var file in files) {
+        var copy = Path.Combine (angleLicenses, Path.GetRelativePath (angle, file));
+        Directory.CreateDirectory (Path.GetDirectoryName (copy)!);
+        File.Copy (file, copy, overwrite: true);
+    }
+}
+
 void Pack ()
 {
     var rids = Directory.Exists (natives) ? Directory.GetDirectories (natives).Select (d => Path.GetFileName (d)).Order ().ToList () : [];
@@ -210,6 +300,10 @@ void Pack ()
             Run (root, "dotnet", "pack", $"packaging/{project}.csproj", "-o", packages,
                 $"-p:Version={version}", $"-p:UpstreamVersion={upstream}", $"-p:NativeOs={os}", $"-p:RidPrefix={prefix}");
     }
+
+    if (Directory.Exists (angles))
+        Run (root, "dotnet", "pack", "packaging/ANGLE.csproj", "-o", packages,
+            $"-p:Version={Pin ("anglePackageVersion")}", $"-p:UpstreamVersion={Pin ("angleNativesVersion")}");
 
     // nuget.org refuses a package over 250 MB; find out here rather than at the push.
     foreach (var package in Directory.GetFiles (packages, "*.nupkg")) {
@@ -232,11 +326,14 @@ void Smoke ()
         $"-p:RestorePackagesPath={Path.Combine (work, "restore")}",
         $"-p:SkiaPackageVersion={Pin ("skiaPackageVersion")}",
         $"-p:HarfBuzzPackageVersion={Pin ("harfBuzzPackageVersion")}",
-        $"-p:SkiaSharpVersion={Pin ("skiaSharpVersion")}");
+        $"-p:SkiaSharpVersion={Pin ("skiaSharpVersion")}",
+        $"-p:AnglePackageVersion={Pin ("anglePackageVersion")}",
+        $"-p:AngleNativesVersion={Pin ("angleNativesVersion")}");
 
     var stray = Directory.EnumerateFiles (publish)
         .Select (f => Path.GetFileName (f))
-        .Where (f => f.Contains ("SkiaSharp.") && !f.EndsWith (".pdb") || f.Contains ("HarfBuzzSharp.") && !f.EndsWith (".pdb"))
+        .Where (f => f.Contains ("SkiaSharp.") && !f.EndsWith (".pdb") || f.Contains ("HarfBuzzSharp.") && !f.EndsWith (".pdb")
+            || f.StartsWith ("av_libGLESv2.", StringComparison.OrdinalIgnoreCase) && !f.EndsWith (".pdb"))
         .ToList ();
     if (stray.Count > 0)
         throw new InvalidOperationException ("Dynamic libraries were published: " + string.Join (", ", stray));

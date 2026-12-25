@@ -91,8 +91,32 @@ jobs:
             artifacts/licenses
           if-no-files-found: error
 
+  # Both architectures cross-compile on x64, as Avalonia's own ANGLE build does.
+  angle:
+    name: angle win-${{ matrix.arch }}
+    runs-on: windows-2025
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: git config --global core.longpaths true
+      - run: dotnet run build/build.cs -- angle ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-angle-win-${{ matrix.arch }}
+          path: |
+            artifacts/angle
+            artifacts/angle-licenses
+          if-no-files-found: error
+
   pack:
-    needs: native
+    needs: [native, angle]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
