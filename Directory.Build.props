@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- This repository uses git's SHA-256 object format, which the .NET SDK's git reader rejects. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+</Project>

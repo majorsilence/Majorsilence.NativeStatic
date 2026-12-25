@@ -1,0 +1,24 @@
+<Project>
+
+  <PropertyGroup>
+    <_NativeStaticHarfBuzzDir>$(MSBuildThisFileDirectory)../static/$(RuntimeIdentifier)/</_NativeStaticHarfBuzzDir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' != '' and Exists('$(_NativeStaticHarfBuzzDir)')">
+    <_NativeStaticHarfBuzz>true</_NativeStaticHarfBuzz>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_NativeStaticHarfBuzz)' == 'true'">
+    <DirectPInvoke Include="libHarfBuzzSharp" />
+    <NativeLibrary Include="$(_NativeStaticHarfBuzzDir)*HarfBuzzSharp.*" />
+    <NativeSystemLibrary Include="stdc++" Condition="$(RuntimeIdentifier.StartsWith('linux-'))" />
+    <NativeSystemLibrary Include="c++" Condition="$(RuntimeIdentifier.StartsWith('osx-'))" />
+  </ItemGroup>
+
+  <Target Name="_NativeStaticHarfBuzzDropDynamic" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(_NativeStaticHarfBuzz)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'libHarfBuzzSharp' and '%(Extension)' != '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

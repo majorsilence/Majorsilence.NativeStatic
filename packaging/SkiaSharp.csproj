@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Content-only package: the static SkiaSharp archive(s) for NativeRid and the targets that link them. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <PackageId>Majorsilence.NativeStatic.SkiaSharp.$(NativeOs)</PackageId>
+    <Authors>Majorsilence</Authors>
+    <Description>Static SkiaSharp native libraries for single-file NativeAOT publishing.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/majorsilence/Majorsilence.NativeStatic</RepositoryUrl>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Natives>$(MSBuildThisFileDirectory)../artifacts/native/</Natives>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../artifacts/licenses/**/*" Pack="true" PackagePath="licenses/" />
+    <None Include="$(IntermediateOutputPath)$(PackageId).targets" Pack="true" PackagePath="buildTransitive/" />
+    <!-- Filled in by the targets file so the version check knows what the archives were built from. -->
+    <None Include="$(IntermediateOutputPath)$(PackageId).props" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+
+  <!-- Every archive the Skia build produced, apart from the HarfBuzzSharp C API, which the other package carries. -->
+  <ItemGroup>
+    <None Include="$(Natives)$(RidPrefix)-x64/*" Exclude="$(Natives)*/*HarfBuzzSharp.*" Pack="true" PackagePath="static/$(RidPrefix)-x64/" />
+    <None Include="$(Natives)$(RidPrefix)-arm64/*" Exclude="$(Natives)*/*HarfBuzzSharp.*" Pack="true" PackagePath="static/$(RidPrefix)-arm64/" />
+  </ItemGroup>
+
+  <Target Name="WriteUpstreamVersion" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+    <WriteLinesToFile File="$(IntermediateOutputPath)$(PackageId).targets" Overwrite="true"
+                      Lines="$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)SkiaSharp.targets').Replace('_NativeStatic', '_NativeStatic$(NativeOs)').Replace('%24(RuntimeIdentifier)/', '%24(RuntimeIdentifier)/').Replace(';', '%3B'))" />
+    <WriteLinesToFile File="$(IntermediateOutputPath)$(PackageId).props" Overwrite="true"
+                      Lines="&lt;Project&gt;&lt;PropertyGroup&gt;&lt;NativeStaticSkiaSharpVersion&gt;$(UpstreamVersion)&lt;/NativeStaticSkiaSharpVersion&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;" />
+  </Target>
+
+</Project>

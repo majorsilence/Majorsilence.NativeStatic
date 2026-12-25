@@ -1,0 +1,257 @@
+// Builds, packs and smoke-tests the static libraries. Run from the repository root:
+//   dotnet run build/build.cs -- native   (hours of disk and CPU: fetches and compiles Skia for this machine's RID)
+//   dotnet run build/build.cs -- pack     (packs every artifacts/native/<rid> present into NuGet packages)
+//   dotnet run build/build.cs -- smoke    (NativeAOT publishes smoke/ against those packages and runs it)
+// The GN arguments follow Corona-Studio/SkiaSharp.Native (MIT).
+#:property EnableSourceControlManagerQueries=false
+#:property EnableSourceLink=false
+#:property PublishAot=false
+
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+var root = Directory.GetCurrentDirectory ();
+var lockFile = Path.Combine (root, "native-lock.json");
+if (!File.Exists (lockFile))
+    throw new InvalidOperationException ("Run from the repository root.");
+
+var pins = JsonDocument.Parse (File.ReadAllText (lockFile)).RootElement;
+string Pin (string name) => pins.GetProperty (name).GetString ()!;
+
+var windows = OperatingSystem.IsWindows ();
+var mac = OperatingSystem.IsMacOS ();
+if (!windows && !mac && !OperatingSystem.IsLinux ())
+    throw new PlatformNotSupportedException ("Only Windows, macOS and Linux are built.");
+
+var arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+var rid = $"{(windows ? "win" : mac ? "osx" : "linux")}-{arch}";
+var commit = Pin ("skiaCommit");
+var source = Path.Combine (root, ".native", "skia-" + commit);
+var natives = Path.Combine (root, "artifacts", "native");
+var libraries = Path.Combine (natives, rid);
+var licenses = Path.Combine (root, "artifacts", "licenses");
+var packages = Path.Combine (root, "artifacts", "packages");
+var python = windows ? "python" : "python3";
+
+switch (args.FirstOrDefault ()) {
+    case "native": await Native (); break;
+    case "pack": Pack (); break;
+    case "smoke": Smoke (); break;
+    default: throw new ArgumentException ("Expected one of: native, pack, smoke.");
+}
+
+async Task Native ()
+{
+    if (!File.Exists (Path.Combine (source, "BUILD.gn"))) {
+        var zip = Path.Combine (root, ".native", $"skia-{commit}.zip");
+        Directory.CreateDirectory (Path.GetDirectoryName (zip)!);
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes (30) };
+        await using (var download = await http.GetStreamAsync ($"https://github.com/mono/skia/archive/{commit}.zip"))
+        await using (var file = File.Create (zip))
+            await download.CopyToAsync (file);
+        ZipFile.ExtractToDirectory (zip, Path.Combine (root, ".native"), overwriteFiles: true);
+        // ZipFile drops nothing we need, but scripts are run through python, so execute bits do not matter.
+    }
+
+    EnableRawCodecDependencies ();
+    // The pinned GN revision has no windows-arm64 binary; the x64 one runs there under emulation.
+    if (windows && arch == "arm64") {
+        var fetch = Path.Combine (source, "bin", "fetch-gn");
+        var script = File.ReadAllText (fetch);
+        const string selection = "'x86_64': 'amd64'}[platform.machine().lower()]";
+        if (!script.Contains ("# NativeStatic")) {
+            if (!script.Contains (selection))
+                throw new InvalidOperationException ("fetch-gn changed; review the Windows arm64 patch.");
+            File.WriteAllText (fetch, script.Replace (selection,
+                selection + "\n  # NativeStatic\n  if OS == 'windows' and cpu == 'arm64':\n    cpu = 'amd64'"));
+        }
+    }
+
+    Run (source, python, "tools/git-sync-deps");
+    if (windows)
+        MakeHarfBuzzNanConstant ();
+    Run (source, python, "bin/fetch-ninja");
+
+    var gn = Path.Combine (source, "bin", windows ? "gn.exe" : "gn");
+    if (!File.Exists (gn))
+        Run (source, python, "bin/fetch-gn");
+
+    var output = Path.Combine (source, "out", rid);
+    Directory.CreateDirectory (output);
+    File.WriteAllText (Path.Combine (output, "args.gn"), GnArguments ());
+    Run (source, gn, "gen", output, $"--script-executable={python}");
+    Run (source, Path.Combine (source, "third_party", "ninja", windows ? "ninja.exe" : "ninja"),
+        "-C", output, "SkiaSharp", "HarfBuzzSharp");
+
+    var extension = windows ? ".lib" : ".a";
+    if (Directory.Exists (libraries))
+        Directory.Delete (libraries, recursive: true);
+    Directory.CreateDirectory (libraries);
+    foreach (var archive in Directory.EnumerateFiles (output, "*" + extension, SearchOption.AllDirectories)) {
+        var name = Path.GetFileName (archive);
+        if (name is "SkiaSharp.lib" or "HarfBuzzSharp.lib")
+            name = "lib" + name;
+        File.Copy (archive, Path.Combine (libraries, name));   // Throws on a duplicate name, on purpose.
+    }
+
+    foreach (var required in new[] { "libSkiaSharp", "libHarfBuzzSharp" })
+        if (!File.Exists (Path.Combine (libraries, required + extension)))
+            throw new InvalidOperationException ($"The build did not produce {required}{extension}.");
+
+    CollectLicenses ();
+}
+
+// Kept beside the archives, because packing happens on a machine that has no Skia source.
+void CollectLicenses ()
+{
+    foreach (var file in Directory.EnumerateFiles (source, "*", SearchOption.AllDirectories)) {
+        var name = Path.GetFileName (file).ToUpperInvariant ();
+        if (name.StartsWith ("LICENSE") || name.StartsWith ("COPYING") || name.StartsWith ("NOTICE")) {
+            var target = Path.Combine (licenses, Path.GetRelativePath (source, file));
+            Directory.CreateDirectory (Path.GetDirectoryName (target)!);
+            File.Copy (file, target, overwrite: true);
+        }
+    }
+}
+
+// mono/skia comments these two out of DEPS although its GN defaults use them.
+void EnableRawCodecDependencies ()
+{
+    var deps = Path.Combine (source, "DEPS");
+    var lines = File.ReadAllLines (deps);
+    for (var i = 0; i < lines.Length; i++)
+        if (lines[i].StartsWith ("  # \"third_party/externals/dng_sdk\"") || lines[i].StartsWith ("  # \"third_party/externals/piex\""))
+            lines[i] = "  " + lines[i][4..];
+    File.WriteAllLines (deps, lines);
+}
+
+// HarfBuzz initialises a constexpr from NAN, which clang rejects with the Windows SDK's definition of that macro
+// (seen with SDK 10.0.22621 on win-arm64). The value is only a sentinel read back through isnan.
+void MakeHarfBuzzNanConstant ()
+{
+    var header = Path.Combine (source, "third_party", "externals", "harfbuzz", "src", "hb-ot-layout-common.hh");
+    var text = File.ReadAllText (header);
+    const string original = "static constexpr float INVALID = NAN;";
+    const string patched = "static constexpr float INVALID = __builtin_nanf (\"\");";
+    if (text.Contains (patched))
+        return;
+    if (!text.Contains (original))
+        throw new InvalidOperationException ("hb-ot-layout-common.hh changed; review the Windows NAN patch.");
+    File.WriteAllText (header, text.Replace (original, patched));
+}
+
+string GnArguments ()
+{
+    var flags = windows
+        ? "[\"/MT\", \"/EHsc\", \"/Gy\", \"/Gw\", \"/guard:cf\", \"-D_HAS_AUTO_PTR_ETC=1\", \"-DSKIA_C_DLL\""
+        : mac
+        ? "[\"-ffunction-sections\", \"-fdata-sections\", \"-DSKIA_C_DLL\", \"-DHAVE_ARC4RANDOM_BUF\""
+        : "[\"-fPIC\", \"-ffunction-sections\", \"-fdata-sections\", \"-DSKIA_C_DLL\", \"-DHAVE_SYSCALL_GETRANDOM\", \"-DXML_DEV_URANDOM\"";
+    flags += ", \"-DSK_AVOID_SLOW_RASTER_PIPELINE_BLURS\", \"-DSK_ENABLE_LEGACY_SHADERCONTEXT\"]";
+
+    var lines = new List<string> {
+        $"target_os=\"{(windows ? "win" : mac ? "mac" : "linux")}\"",
+        $"target_cpu=\"{arch}\"",
+        "is_official_build=true",
+        "is_component_build=false",
+        "is_static_skiasharp=true",
+        "skia_enable_tools=false",
+        "skia_enable_ganesh=true",
+        "skia_enable_skottie=true",
+        "skia_enable_optimize_size=true",
+        "skia_use_gl=true",
+        "skia_use_vulkan=false",
+        "skia_use_direct3d=false",
+        "skia_use_harfbuzz=false",
+        "skia_use_icu=false",
+        "skia_use_partition_alloc=false",
+        "skia_use_piex=true",
+        "skia_use_system_expat=false",
+        "skia_use_system_libjpeg_turbo=false",
+        "skia_use_system_libpng=false",
+        "skia_use_system_libwebp=false",
+        "skia_use_system_zlib=false",
+        $"extra_cflags={flags}",
+        $"extra_cflags_cc={flags}"
+    };
+
+    if (windows) {
+        var llvm = Environment.GetEnvironmentVariable ("LLVM_HOME") ?? @"C:\Program Files\LLVM";
+        if (Directory.Exists (llvm))
+            lines.Add ($"clang_win=\"{llvm.Replace ('\\', '/')}\"");
+    } else if (mac) {
+        lines.Add ("min_macos_version=\"12.0\"");
+        lines.Add ("skia_use_metal=true");
+    } else {
+        lines.Add ("cc=\"clang\"");
+        lines.Add ("cxx=\"clang++\"");
+        lines.Add ("skia_use_x11=false");
+    }
+
+    return string.Join ('\n', lines) + '\n';
+}
+
+void Pack ()
+{
+    var rids = Directory.Exists (natives) ? Directory.GetDirectories (natives).Select (d => Path.GetFileName (d)).Order ().ToList () : [];
+    if (rids.Count == 0 || !Directory.Exists (licenses))
+        throw new InvalidOperationException ($"Nothing to pack under {natives}; run the native step first.");
+    Console.WriteLine ("Packing " + string.Join (", ", rids));
+
+    // One package per operating system, named as SkiaSharp names its native assets.
+    foreach (var (os, prefix) in new[] { ("Linux", "linux"), ("macOS", "osx"), ("Win32", "win") }) {
+        if (!rids.Any (r => r.StartsWith (prefix + "-")))
+            continue;
+        foreach (var (project, version, upstream) in new[] {
+            ("SkiaSharp", Pin ("skiaPackageVersion"), Pin ("skiaSharpVersion")),
+            ("HarfBuzzSharp", Pin ("harfBuzzPackageVersion"), Pin ("harfBuzzSharpVersion")) })
+            Run (root, "dotnet", "pack", $"packaging/{project}.csproj", "-o", packages,
+                $"-p:Version={version}", $"-p:UpstreamVersion={upstream}", $"-p:NativeOs={os}", $"-p:RidPrefix={prefix}");
+    }
+
+    // nuget.org refuses a package over 250 MB; find out here rather than at the push.
+    foreach (var package in Directory.GetFiles (packages, "*.nupkg")) {
+        var megabytes = new FileInfo (package).Length / (1024 * 1024);
+        Console.WriteLine ($"{Path.GetFileName (package)}: {megabytes} MB");
+        if (megabytes >= 250)
+            throw new InvalidOperationException ($"{Path.GetFileName (package)} is too large for nuget.org; split it by RID.");
+    }
+}
+
+void Smoke ()
+{
+    var work = Path.Combine (root, "artifacts", "smoke");
+    if (Directory.Exists (work))
+        Directory.Delete (work, recursive: true);
+    var publish = Path.Combine (work, "publish");
+
+    // A private package folder: a rebuilt package keeps its version, and the global cache would serve the old one.
+    Run (root, "dotnet", "publish", "smoke/Smoke.csproj", "-c", "Release", "-r", rid, "-o", publish,
+        $"-p:RestorePackagesPath={Path.Combine (work, "restore")}",
+        $"-p:SkiaPackageVersion={Pin ("skiaPackageVersion")}",
+        $"-p:HarfBuzzPackageVersion={Pin ("harfBuzzPackageVersion")}",
+        $"-p:SkiaSharpVersion={Pin ("skiaSharpVersion")}");
+
+    var stray = Directory.EnumerateFiles (publish)
+        .Select (f => Path.GetFileName (f))
+        .Where (f => f.Contains ("SkiaSharp.") && !f.EndsWith (".pdb") || f.Contains ("HarfBuzzSharp.") && !f.EndsWith (".pdb"))
+        .ToList ();
+    if (stray.Count > 0)
+        throw new InvalidOperationException ("Dynamic libraries were published: " + string.Join (", ", stray));
+
+    Run (publish, Path.Combine (publish, windows ? "Smoke.exe" : "Smoke"));
+}
+
+static void Run (string directory, string tool, params string[] arguments)
+{
+    Console.WriteLine ($"> {tool} {string.Join (' ', arguments)}");
+    var info = new ProcessStartInfo (tool) { WorkingDirectory = directory };
+    foreach (var argument in arguments)
+        info.ArgumentList.Add (argument);
+    using var process = Process.Start (info)!;
+    process.WaitForExit ();
+    if (process.ExitCode != 0)
+        throw new InvalidOperationException ($"{tool} exited with {process.ExitCode}.");
+}

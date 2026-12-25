@@ -1,0 +1,5 @@
+# Toolchain for the linux-x64 build. Ubuntu 24.04 sets the glibc floor of the archives.
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble
+RUN apt-get update && apt-get install --yes --no-install-recommends \
+    build-essential ca-certificates clang curl fonts-dejavu-core git libfontconfig1-dev libfreetype-dev \
+    lld python3 unzip zlib1g-dev
