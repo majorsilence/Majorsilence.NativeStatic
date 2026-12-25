@@ -13,10 +13,11 @@ The packages do not depend on Majorsilence.Forms; any SkiaSharp application can 
 | linux-x64, linux-arm64 | Built and smoke-tested in CI |
 | win-x64, win-arm64 | Built and smoke-tested in CI |
 | osx-x64, osx-arm64 | Built and smoke-tested in CI |
-| ANGLE, libAvaloniaNative | Not started |
+| ANGLE (win-x64, win-arm64) | Built and smoke-tested in CI |
+| libAvaloniaNative | Not started |
 
-There is one package per operating system. For an **Avalonia** app these packages are not yet enough for a single file on
-Windows, which also needs ANGLE (`av_libglesv2.dll`), or on macOS, which also needs `libAvaloniaNative.dylib`.
+There is one package per operating system. An **Avalonia** app on Windows also needs ANGLE, which has its own package.
+On macOS these packages are not yet enough for a single file, because `libAvaloniaNative.dylib` is still dynamic.
 
 ## Use
 
@@ -27,8 +28,12 @@ Windows, which also needs ANGLE (`av_libglesv2.dll`), or on macOS, which also ne
 <ItemGroup>
   <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp.Linux" Version="4.159.0.1" />  <!-- also .macOS, .Win32 -->
   <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.Linux" Version="15.0.0.1001" />  <!-- also .macOS, .Win32 -->
+  <PackageReference Include="Majorsilence.NativeStatic.ANGLE.Win32" Version="2.1.27548.202604191" />  <!-- Avalonia on Windows -->
 </ItemGroup>
 ```
+
+The ANGLE package replaces the `av_libGLESv2.dll` of one `Avalonia.Angle.Windows.Natives` version (2.1.27548.20260419,
+which Avalonia 12.2.2 uses), and the build fails if another is referenced.
 
 The referenced `SkiaSharp` version must be exactly the one the archives were built from; the build fails
 otherwise. Without `PublishAot` the packages change nothing.
@@ -62,6 +67,9 @@ docker run --rm --user $(id -u):$(id -g) -e HOME=/work/.native/home -e DOTNET_CL
 Windows needs Visual Studio's C++ tools, LLVM 22 or newer (set `LLVM_HOME` if it is not in `C:\Program Files\LLVM`), Python 3 (also callable as `python3`) and the .NET 10 SDK; macOS
 needs Xcode, Python 3 and the .NET 10 SDK. On both, run the three steps directly. A local `pack` holds only the
 RIDs built on that machine.
+
+ANGLE is built separately, on an x64 Windows machine with Visual Studio's C++ tools (including the ARM64 ones for
+`arm64`): `dotnet run build/build.cs -- angle x64`.
 
 `native-lock.json` pins the upstream versions, the `mono/skia` commit and the package versions.
 

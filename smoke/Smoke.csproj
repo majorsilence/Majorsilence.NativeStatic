@@ -5,6 +5,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RestoreAdditionalProjectSources>$(MSBuildThisFileDirectory)../artifacts/packages</RestoreAdditionalProjectSources>
   </PropertyGroup>
 
@@ -20,6 +21,8 @@
     <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.macOS" Version="$(HarfBuzzPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('osx-'))" />
     <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp.Win32" Version="$(SkiaPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
     <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.Win32" Version="$(HarfBuzzPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
+    <PackageReference Include="Majorsilence.NativeStatic.ANGLE.Win32" Version="$(AnglePackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
+    <PackageReference Include="Avalonia.Angle.Windows.Natives" Version="$(AngleNativesVersion)" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
   </ItemGroup>
 
 </Project>

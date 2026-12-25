@@ -1,0 +1,33 @@
+<Project>
+
+  <PropertyGroup>
+    <_NativeStaticAngleDir>$(MSBuildThisFileDirectory)../static/$(RuntimeIdentifier)/</_NativeStaticAngleDir>
+  </PropertyGroup>
+
+  <!-- Nothing changes unless this is a NativeAOT publish for a RID the package carries. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' != '' and Exists('$(_NativeStaticAngleDir)')">
+    <_NativeStaticAngle>true</_NativeStaticAngle>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_NativeStaticAngle)' == 'true'">
+    <!-- The name exactly as Avalonia's DllImport spells it. -->
+    <DirectPInvoke Include="av_libGLESv2.dll" />
+    <NativeLibrary Include="$(_NativeStaticAngleDir)*.lib" />
+    <LinkerArg Include="d3d11.lib;dxgi.lib;dxguid.lib;gdi32.lib;user32.lib;advapi32.lib;ole32.lib;synchronization.lib;version.lib;winmm.lib" />
+  </ItemGroup>
+
+  <Target Name="_NativeStaticAngleCheckVersion" AfterTargets="ResolvePackageAssets" Condition="'$(_NativeStaticAngle)' == 'true'">
+    <ItemGroup>
+      <_NativeStaticAngleUpstream Include="@(NativeCopyLocalItems)" Condition="'%(NativeCopyLocalItems.NuGetPackageId)' == 'Avalonia.Angle.Windows.Natives'" />
+    </ItemGroup>
+    <Error Condition="'@(_NativeStaticAngleUpstream)' != '' and '%(_NativeStaticAngleUpstream.NuGetPackageVersion)' != '$(NativeStaticAngleNativesVersion)'"
+           Text="Majorsilence.NativeStatic.ANGLE.Win32 was built from Avalonia.Angle.Windows.Natives $(NativeStaticAngleNativesVersion), but %(_NativeStaticAngleUpstream.NuGetPackageVersion) is referenced. The two must match." />
+  </Target>
+
+  <Target Name="_NativeStaticAngleDropDynamic" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(_NativeStaticAngle)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'av_libglesv2' and '%(Extension)' != '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+</Project>
