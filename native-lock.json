@@ -6,5 +6,8 @@
   "harfBuzzPackageVersion": "15.0.0.1001",
   "angleNativesVersion": "2.1.27548.20260419",
   "angleCommit": "1c89805903c1482166356d3b950d474973180e61",
-  "anglePackageVersion": "2.1.27548.202604191"
+  "anglePackageVersion": "2.1.27548.202604191",
+  "avaloniaVersion": "12.2.2",
+  "avaloniaCommit": "544998eebf83ef4682b3201b40118a5554f9a69d",
+  "avaloniaNativePackageVersion": "12.2.2.1"
 }

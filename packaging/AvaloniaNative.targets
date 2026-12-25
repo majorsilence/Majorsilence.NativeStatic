@@ -1,0 +1,35 @@
+<Project>
+
+  <PropertyGroup>
+    <_NativeStaticAvaloniaDir>$(MSBuildThisFileDirectory)../static/$(RuntimeIdentifier)/</_NativeStaticAvaloniaDir>
+  </PropertyGroup>
+
+  <!-- Nothing changes unless this is a NativeAOT publish for a RID the package carries. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' != '' and Exists('$(_NativeStaticAvaloniaDir)')">
+    <_NativeStaticAvalonia>true</_NativeStaticAvalonia>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_NativeStaticAvalonia)' == 'true'">
+    <DirectPInvoke Include="libAvaloniaNative" />
+    <!-- The whole archive: the linker would otherwise drop the Objective-C categories, which nothing names. -->
+    <LinkerArg Include="-Wl,-force_load,&quot;$(_NativeStaticAvaloniaDir)libAvaloniaNative.a&quot;" />
+    <NativeSystemLibrary Include="c++" />
+    <LinkerArg Include="-framework AppKit;-framework Carbon;-framework CoreFoundation;-framework CoreGraphics;-framework CoreVideo;-framework Foundation;-framework IOSurface;-framework Metal;-framework OpenGL;-framework QuartzCore;-framework UniformTypeIdentifiers" />
+  </ItemGroup>
+
+  <Target Name="_NativeStaticAvaloniaCheckVersion" AfterTargets="ResolvePackageAssets" Condition="'$(_NativeStaticAvalonia)' == 'true'">
+    <ItemGroup>
+      <_NativeStaticAvaloniaManaged Include="@(RuntimeCopyLocalItems)" Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'Avalonia.Native'" />
+    </ItemGroup>
+    <!-- The managed and native halves talk through generated COM interfaces, which change between releases. -->
+    <Error Condition="'@(_NativeStaticAvaloniaManaged)' != '' and '%(_NativeStaticAvaloniaManaged.NuGetPackageVersion)' != '$(NativeStaticAvaloniaVersion)'"
+           Text="Majorsilence.NativeStatic.AvaloniaNative.macOS was built from Avalonia $(NativeStaticAvaloniaVersion), but Avalonia.Native %(_NativeStaticAvaloniaManaged.NuGetPackageVersion) is referenced. The two must match." />
+  </Target>
+
+  <Target Name="_NativeStaticAvaloniaDropDynamic" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(_NativeStaticAvalonia)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'libAvaloniaNative' and '%(Extension)' != '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

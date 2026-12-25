@@ -23,6 +23,8 @@
     <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.Win32" Version="$(HarfBuzzPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
     <PackageReference Include="Majorsilence.NativeStatic.ANGLE.Win32" Version="$(AnglePackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
     <PackageReference Include="Avalonia.Angle.Windows.Natives" Version="$(AngleNativesVersion)" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
+    <PackageReference Include="Majorsilence.NativeStatic.AvaloniaNative.macOS" Version="$(AvaloniaNativePackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('osx-'))" />
+    <PackageReference Include="Avalonia.Native" Version="$(AvaloniaVersion)" Condition="$(RuntimeIdentifier.StartsWith('osx-'))" />
   </ItemGroup>
 
 </Project>

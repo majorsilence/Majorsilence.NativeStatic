@@ -4,8 +4,10 @@ using HarfBuzzSharp;
 using SkiaSharp;
 
 // Raster drawing never touches the GPU backend, so without this call the Metal code is not linked at all.
-if (OperatingSystem.IsMacOS ())
+if (OperatingSystem.IsMacOS ()) {
     CheckMetal ();
+    CheckAvaloniaNative ();
+}
 if (OperatingSystem.IsWindows ())
     CheckAngle ();
 
@@ -83,3 +85,14 @@ static unsafe void CheckAngle ()
 
 [DllImport ("av_libGLESv2.dll", CharSet = CharSet.Ansi)]
 static extern IntPtr EGL_GetProcAddress (string name);
+
+// Avalonia's only import from its macOS library. Creating the factory needs no window or main loop.
+static void CheckAvaloniaNative ()
+{
+    if (CreateAvaloniaNative () == IntPtr.Zero)
+        throw new InvalidOperationException ("libAvaloniaNative did not create its factory.");
+    Console.WriteLine ("avalonia-native: factory created");
+}
+
+[DllImport ("libAvaloniaNative")]
+static extern IntPtr CreateAvaloniaNative ();

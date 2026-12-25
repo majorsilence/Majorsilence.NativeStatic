@@ -1,6 +1,7 @@
 // Builds, packs and smoke-tests the static libraries. Run from the repository root:
 //   dotnet run build/build.cs -- native   (hours of disk and CPU: fetches and compiles Skia for this machine's RID)
 //   dotnet run build/build.cs -- angle x64|arm64   (Windows only: fetches and compiles ANGLE as a static library)
+//   dotnet run build/build.cs -- avalonia (macOS only: compiles libAvaloniaNative as a static library, both architectures)
 //   dotnet run build/build.cs -- pack     (packs every artifacts/native/<rid> present into NuGet packages)
 //   dotnet run build/build.cs -- smoke    (NativeAOT publishes smoke/ against those packages and runs it)
 // The GN arguments follow Corona-Studio/SkiaSharp.Native (MIT).
@@ -36,14 +37,17 @@ var licenses = Path.Combine (root, "artifacts", "licenses");
 var packages = Path.Combine (root, "artifacts", "packages");
 var angles = Path.Combine (root, "artifacts", "angle");
 var angleLicenses = Path.Combine (root, "artifacts", "angle-licenses");
+var avalonias = Path.Combine (root, "artifacts", "avalonia");
+var avaloniaLicenses = Path.Combine (root, "artifacts", "avalonia-licenses");
 var python = windows ? "python" : "python3";
 
 switch (args.FirstOrDefault ()) {
     case "native": await Native (); break;
     case "angle": Angle (args.ElementAtOrDefault (1) ?? arch); break;
+    case "avalonia": AvaloniaNative (); break;
     case "pack": Pack (); break;
     case "smoke": Smoke (); break;
-    default: throw new ArgumentException ("Expected one of: native, angle, pack, smoke.");
+    default: throw new ArgumentException ("Expected one of: native, angle, avalonia, pack, smoke.");
 }
 
 async Task Native ()
@@ -283,6 +287,44 @@ void CollectAngleLicenses (string angle)
     }
 }
 
+// Avalonia's Xcode project, which normally produces libAvalonia.Native.OSX.dylib, told to produce an archive.
+void AvaloniaNative ()
+{
+    if (!mac)
+        throw new PlatformNotSupportedException ("libAvaloniaNative is only built on macOS.");
+
+    var clone = Path.Combine (root, ".native", "avalonia-" + Pin ("avaloniaVersion"));
+    if (!Directory.Exists (clone)) {
+        Directory.CreateDirectory (Path.GetDirectoryName (clone)!);
+        Run (root, "git", "clone", "--depth=1", "--branch", Pin ("avaloniaVersion"), "https://github.com/AvaloniaUI/Avalonia.git", clone);
+    }
+    // A tag can be moved; the commit cannot.
+    Run (clone, "git", "diff", "--quiet", Pin ("avaloniaCommit"), "HEAD");
+    // Avalonia asks for a newer SDK than the one header generation needs.
+    File.Delete (Path.Combine (clone, "global.json"));
+
+    var native = Path.Combine (clone, "native", "Avalonia.Native");
+    Run (clone, "dotnet", "build", Path.Combine (native, "Avalonia.Native.macOS.proj"),
+        "-t:GenerateMicroComItems", "-p:BuildAvaloniaNativeXcodeProject=false");
+
+    foreach (var (targetRid, targetArch) in new[] { ("osx-x64", "x86_64"), ("osx-arm64", "arm64") }) {
+        var build = Path.Combine (root, ".native", "avalonia-build", targetRid);
+        Run (root, "xcodebuild", "-quiet",
+            "-project", Path.Combine (native, "src", "OSX", "Avalonia.Native.OSX.xcodeproj"),
+            "-target", "Avalonia.Native.OSX", "-configuration", "Release", "-arch", targetArch,
+            "MACH_O_TYPE=staticlib", "PRODUCT_NAME=AvaloniaNative", "EXECUTABLE_PREFIX=lib", "EXECUTABLE_EXTENSION=a",
+            "ONLY_ACTIVE_ARCH=NO", "CODE_SIGNING_ALLOWED=NO", "GCC_GENERATE_DEBUGGING_SYMBOLS=NO",
+            "GCC_WARN_INHIBIT_ALL_WARNINGS=YES", "CONFIGURATION_BUILD_DIR=" + build, "OBJROOT=" + Path.Combine (build, "obj"));
+
+        var destination = Path.Combine (avalonias, targetRid);
+        Directory.CreateDirectory (destination);
+        File.Copy (Path.Combine (build, "libAvaloniaNative.a"), Path.Combine (destination, "libAvaloniaNative.a"), overwrite: true);
+    }
+
+    Directory.CreateDirectory (avaloniaLicenses);
+    File.Copy (Path.Combine (clone, "licence.md"), Path.Combine (avaloniaLicenses, "licence.md"), overwrite: true);
+}
+
 void Pack ()
 {
     var rids = Directory.Exists (natives) ? Directory.GetDirectories (natives).Select (d => Path.GetFileName (d)).Order ().ToList () : [];
@@ -304,6 +346,10 @@ void Pack ()
     if (Directory.Exists (angles))
         Run (root, "dotnet", "pack", "packaging/ANGLE.csproj", "-o", packages,
             $"-p:Version={Pin ("anglePackageVersion")}", $"-p:UpstreamVersion={Pin ("angleNativesVersion")}");
+
+    if (Directory.Exists (avalonias))
+        Run (root, "dotnet", "pack", "packaging/AvaloniaNative.csproj", "-o", packages,
+            $"-p:Version={Pin ("avaloniaNativePackageVersion")}", $"-p:UpstreamVersion={Pin ("avaloniaVersion")}");
 
     // nuget.org refuses a package over 250 MB; find out here rather than at the push.
     foreach (var package in Directory.GetFiles (packages, "*.nupkg")) {
@@ -328,12 +374,15 @@ void Smoke ()
         $"-p:HarfBuzzPackageVersion={Pin ("harfBuzzPackageVersion")}",
         $"-p:SkiaSharpVersion={Pin ("skiaSharpVersion")}",
         $"-p:AnglePackageVersion={Pin ("anglePackageVersion")}",
-        $"-p:AngleNativesVersion={Pin ("angleNativesVersion")}");
+        $"-p:AngleNativesVersion={Pin ("angleNativesVersion")}",
+        $"-p:AvaloniaNativePackageVersion={Pin ("avaloniaNativePackageVersion")}",
+        $"-p:AvaloniaVersion={Pin ("avaloniaVersion")}");
 
     var stray = Directory.EnumerateFiles (publish)
         .Select (f => Path.GetFileName (f))
         .Where (f => f.Contains ("SkiaSharp.") && !f.EndsWith (".pdb") || f.Contains ("HarfBuzzSharp.") && !f.EndsWith (".pdb")
-            || f.StartsWith ("av_libGLESv2.", StringComparison.OrdinalIgnoreCase) && !f.EndsWith (".pdb"))
+            || f.StartsWith ("av_libGLESv2.", StringComparison.OrdinalIgnoreCase) && !f.EndsWith (".pdb")
+            || f.StartsWith ("libAvaloniaNative.") && !f.EndsWith (".pdb"))
         .ToList ();
     if (stray.Count > 0)
         throw new InvalidOperationException ("Dynamic libraries were published: " + string.Join (", ", stray));
