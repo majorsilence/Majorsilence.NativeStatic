@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Content-only package: the static libAvaloniaNative and the targets that link it in place of the dylib. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <PackageId>Majorsilence.NativeStatic.AvaloniaNative.macOS</PackageId>
+    <Authors>Majorsilence</Authors>
+    <Description>Static libAvaloniaNative for single-file NativeAOT publishing of Avalonia applications on macOS.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/majorsilence/Majorsilence.NativeStatic</RepositoryUrl>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <Natives>$(MSBuildThisFileDirectory)../artifacts/avalonia/</Natives>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../artifacts/avalonia-licenses/**/*" Pack="true" PackagePath="licenses/" />
+    <None Include="AvaloniaNative.targets" Pack="true" PackagePath="buildTransitive/$(PackageId).targets" />
+    <!-- Filled in by the targets file so the version check knows what the libraries were built from. -->
+    <None Include="$(IntermediateOutputPath)$(PackageId).props" Pack="true" PackagePath="buildTransitive/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="$(Natives)osx-x64/*.a" Pack="true" PackagePath="static/osx-x64/" />
+    <None Include="$(Natives)osx-arm64/*.a" Pack="true" PackagePath="static/osx-arm64/" />
+  </ItemGroup>
+
+  <Target Name="WriteUpstreamVersion" BeforeTargets="_GetPackageFiles;GenerateNuspec">
+    <WriteLinesToFile File="$(IntermediateOutputPath)$(PackageId).props" Overwrite="true"
+                      Lines="&lt;Project&gt;&lt;PropertyGroup&gt;&lt;NativeStaticAvaloniaVersion&gt;$(UpstreamVersion)&lt;/NativeStaticAvaloniaVersion&gt;&lt;/PropertyGroup&gt;&lt;/Project&gt;" />
+  </Target>
+
+</Project>

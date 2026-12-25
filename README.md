@@ -14,10 +14,10 @@ The packages do not depend on Majorsilence.Forms; any SkiaSharp application can 
 | win-x64, win-arm64 | Built and smoke-tested in CI |
 | osx-x64, osx-arm64 | Built and smoke-tested in CI |
 | ANGLE (win-x64, win-arm64) | Built and smoke-tested in CI |
-| libAvaloniaNative | Not started |
+| libAvaloniaNative (osx-x64, osx-arm64) | Built and smoke-tested in CI |
 
-There is one package per operating system. An **Avalonia** app on Windows also needs ANGLE, which has its own package.
-On macOS these packages are not yet enough for a single file, because `libAvaloniaNative.dylib` is still dynamic.
+There is one package per operating system. An **Avalonia** app also needs ANGLE on Windows and `libAvaloniaNative` on
+macOS, which have their own packages.
 
 ## Use
 
@@ -29,6 +29,7 @@ On macOS these packages are not yet enough for a single file, because `libAvalon
   <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp.Linux" Version="4.159.0.1" />  <!-- also .macOS, .Win32 -->
   <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.Linux" Version="15.0.0.1001" />  <!-- also .macOS, .Win32 -->
   <PackageReference Include="Majorsilence.NativeStatic.ANGLE.Win32" Version="2.1.27548.202604191" />  <!-- Avalonia on Windows -->
+  <PackageReference Include="Majorsilence.NativeStatic.AvaloniaNative.macOS" Version="12.2.2.1" />  <!-- Avalonia on macOS -->
 </ItemGroup>
 ```
 
@@ -70,6 +71,9 @@ RIDs built on that machine.
 
 ANGLE is built separately, on an x64 Windows machine with Visual Studio's C++ tools (including the ARM64 ones for
 `arm64`): `dotnet run build/build.cs -- angle x64`.
+
+`libAvaloniaNative` is also built separately, on macOS: `dotnet run build/build.cs -- avalonia`. It replaces the dylib
+of exactly one Avalonia version (12.2.2), and the build fails if another `Avalonia.Native` is referenced.
 
 `native-lock.json` pins the upstream versions, the `mono/skia` commit and the package versions.
 
