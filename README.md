@@ -43,6 +43,23 @@ The operating system's libraries stay dynamic. On Linux that includes fontconfig
 their development packages (`libfontconfig1-dev`, `libfreetype-dev`). Archives built on Ubuntu 24.04 set the
 oldest glibc the application can run on.
 
+## Licenses
+
+An application that links these libraries has to carry their copyright notices and license texts. Static linking
+leaves no library file to remind anyone, and publishing does not copy the texts beside your executable.
+
+Each package has a `THIRD-PARTY-NOTICES.txt` at its root, which restore leaves in
+`~/.nuget/packages/<package id>/<version>/`. Ship the one from every package you reference with your application, for
+example in its documentation or an "About" screen. The individual license files are under `licenses/`.
+
+- **SkiaSharp packages:** your documentation must say "This software is based in part on the work of the Independent
+  JPEG Group."
+- **SkiaSharp packages, commercial products:** they include Adobe's DNG SDK, for camera RAW images. Its license makes
+  whoever distributes it in a commercial product agree to defend and indemnify Adobe against claims arising from that
+  distribution. Read it before you ship.
+
+This is a summary and not legal advice. The license texts are what applies.
+
 ## Publish
 
 The workflow pushes to nuget.org with [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing),
