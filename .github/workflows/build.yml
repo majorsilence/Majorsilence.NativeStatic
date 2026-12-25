@@ -63,6 +63,23 @@ jobs:
           $python = (Get-Command python).Source
           Copy-Item $python (Join-Path (Split-Path $python) 'python3.exe') -ErrorAction SilentlyContinue
           git config --global core.longpaths true
+      # The runner's MSVC standard library needs Clang 22 or newer, which the preinstalled LLVM is not.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset, $hash = if ($env:RUNNER_ARCH -eq 'ARM64') {
+            'woa64', '76f44ef1ba6eeb5a65904e9500f042f588fade49952778ce48f0374daa934396'
+          } else {
+            'win64', '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c'
+          }
+          $installer = Join-Path $env:RUNNER_TEMP 'llvm.exe'
+          curl.exe --fail --location --retry 3 -o $installer "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-$asset.exe"
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $hash) { throw 'LLVM installer hash mismatch.' }
+          # /D must be the last argument and must not be quoted.
+          Start-Process $installer -ArgumentList '/S', '/D=C:\llvm' -Wait
+          & C:\llvm\bin\clang-cl.exe --version
+          "LLVM_HOME=C:\llvm" >> $env:GITHUB_ENV
       - if: runner.os != 'Linux'
         run: dotnet run build/build.cs -- native
 

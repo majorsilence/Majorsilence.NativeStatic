@@ -60,7 +60,7 @@ docker run --rm --user $(id -u):$(id -g) -e HOME=/work/.native/home -e DOTNET_CL
     sh -c 'dotnet run build/build.cs -- native && dotnet run build/build.cs -- pack && dotnet run build/build.cs -- smoke'
 ```
 
-Windows needs Visual Studio's C++ tools, LLVM, Python 3 (also callable as `python3`) and the .NET 10 SDK; macOS
+Windows needs Visual Studio's C++ tools, LLVM 22 or newer (set `LLVM_HOME` if it is not in `C:\Program Files\LLVM`), Python 3 (also callable as `python3`) and the .NET 10 SDK; macOS
 needs Xcode, Python 3 and the .NET 10 SDK. On both, run the three steps directly. A local `pack` holds only the
 RIDs built on that machine.
 
