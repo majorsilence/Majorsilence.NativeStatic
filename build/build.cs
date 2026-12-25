@@ -225,11 +225,13 @@ void Angle (string targetCpu)
     Tool (angle, "python", "scripts/bootstrap.py");
     Tool (angle, "gclient", "sync", "--no-history", "--shallow");
 
-    // Without this the library would hold only its own objects, and not ANGLE's translator and renderer.
+    // Without complete_static_lib the library would hold only its own objects, and not ANGLE's translator and renderer.
+    // Chromium's default is also a thin archive, which names object files on this machine instead of containing them.
     var buildFile = Path.Combine (angle, "BUILD.gn");
     var build = File.ReadAllText (buildFile);
     const string target = "angle_static_library(\"libGLESv2_static\") {";
-    const string complete = target + "\n  complete_static_lib = true";
+    const string complete = target + "\n  complete_static_lib = true" +
+        "\n  suppressed_configs += [ \"//build/config/compiler:thin_archive\" ]";
     if (!build.Contains (complete)) {
         if (!build.Contains (target))
             throw new InvalidOperationException ("ANGLE's BUILD.gn changed; review the static library patch.");
@@ -262,7 +264,13 @@ void Angle (string targetCpu)
 
     var destination = Path.Combine (angles, targetRid);
     Directory.CreateDirectory (destination);
-    File.Copy (Path.Combine (output, "obj", "libGLESv2_static.lib"), Path.Combine (destination, "libGLESv2_static.lib"), overwrite: true);
+    var library = Path.Combine (output, "obj", "libGLESv2_static.lib");
+    var magic = new byte[8];
+    using (var stream = File.OpenRead (library))
+        stream.ReadExactly (magic);
+    if (!magic.AsSpan ().SequenceEqual ("!<arch>\n"u8))
+        throw new InvalidOperationException ("libGLESv2_static.lib is not a full archive, so it cannot be linked elsewhere.");
+    File.Copy (library, Path.Combine (destination, "libGLESv2_static.lib"), overwrite: true);
     CollectAngleLicenses (angle);
 }
 
