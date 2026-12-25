@@ -70,6 +70,8 @@ async Task Native ()
     }
 
     Run (source, python, "tools/git-sync-deps");
+    if (windows)
+        MakeHarfBuzzNanConstant ();
     Run (source, python, "bin/fetch-ninja");
 
     var gn = Path.Combine (source, "bin", windows ? "gn.exe" : "gn");
@@ -123,6 +125,21 @@ void EnableRawCodecDependencies ()
         if (lines[i].StartsWith ("  # \"third_party/externals/dng_sdk\"") || lines[i].StartsWith ("  # \"third_party/externals/piex\""))
             lines[i] = "  " + lines[i][4..];
     File.WriteAllLines (deps, lines);
+}
+
+// HarfBuzz initialises a constexpr from NAN, which clang rejects with the Windows SDK's definition of that macro
+// (seen with SDK 10.0.22621 on win-arm64). The value is only a sentinel read back through isnan.
+void MakeHarfBuzzNanConstant ()
+{
+    var header = Path.Combine (source, "third_party", "externals", "harfbuzz", "src", "hb-ot-layout-common.hh");
+    var text = File.ReadAllText (header);
+    const string original = "static constexpr float INVALID = NAN;";
+    const string patched = "static constexpr float INVALID = __builtin_nanf (\"\");";
+    if (text.Contains (patched))
+        return;
+    if (!text.Contains (original))
+        throw new InvalidOperationException ("hb-ot-layout-common.hh changed; review the Windows NAN patch.");
+    File.WriteAllText (header, text.Replace (original, patched));
 }
 
 string GnArguments ()
