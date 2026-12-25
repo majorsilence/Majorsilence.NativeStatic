@@ -10,9 +10,9 @@ The packages do not depend on Majorsilence.Forms; any SkiaSharp application can 
 
 | RID | State |
 |---|---|
-| linux-x64, linux-arm64 | Scripted; not yet built end to end |
-| win-x64, win-arm64 | Scripted; not yet built |
-| osx-x64, osx-arm64 | Scripted; not yet built |
+| linux-x64, linux-arm64 | Built and smoke-tested in CI |
+| win-x64, win-arm64 | Built and smoke-tested in CI |
+| osx-x64, osx-arm64 | Built and smoke-tested in CI |
 | ANGLE, libAvaloniaNative | Not started |
 
 There is one package per operating system. For an **Avalonia** app these packages are not yet enough for a single file on
