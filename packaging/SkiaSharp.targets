@@ -42,7 +42,7 @@
            Text="Majorsilence.NativeStatic.SkiaSharp was built from SkiaSharp $(NativeStaticSkiaSharpVersion), but %(_NativeStaticSkiaManaged.NuGetPackageVersion) is referenced. The two must match." />
   </Target>
 
-  <Target Name="_NativeStaticSkiaDropDynamic" AfterTargets="ComputeResolvedFileToPublishList" Condition="'$(_NativeStaticSkia)' == 'true'">
+  <Target Name="_NativeStaticSkiaDropDynamic" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(_NativeStaticSkia)' == 'true'">
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'libSkiaSharp' and '%(Extension)' != '.pdb'" />
     </ItemGroup>

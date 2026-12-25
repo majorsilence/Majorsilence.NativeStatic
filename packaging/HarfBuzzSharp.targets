@@ -15,7 +15,7 @@
     <NativeSystemLibrary Include="c++" Condition="$(RuntimeIdentifier.StartsWith('osx-'))" />
   </ItemGroup>
 
-  <Target Name="_NativeStaticHarfBuzzDropDynamic" AfterTargets="ComputeResolvedFileToPublishList" Condition="'$(_NativeStaticHarfBuzz)' == 'true'">
+  <Target Name="_NativeStaticHarfBuzzDropDynamic" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(_NativeStaticHarfBuzz)' == 'true'">
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)' == 'libHarfBuzzSharp' and '%(Extension)' != '.pdb'" />
     </ItemGroup>
