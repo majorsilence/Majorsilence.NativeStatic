@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../artifacts/notices/ANGLE/THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
     <None Include="../artifacts/angle-licenses/**/*" Pack="true" PackagePath="licenses/" />
     <None Include="ANGLE.targets" Pack="true" PackagePath="buildTransitive/$(PackageId).targets" />
     <!-- Filled in by the targets file so the version check knows what the libraries were built from. -->

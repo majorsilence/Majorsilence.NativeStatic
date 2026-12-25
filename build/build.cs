@@ -116,7 +116,8 @@ void CollectLicenses ()
 {
     foreach (var file in Directory.EnumerateFiles (source, "*", SearchOption.AllDirectories)) {
         var name = Path.GetFileName (file).ToUpperInvariant ();
-        if (name.StartsWith ("LICENSE") || name.StartsWith ("COPYING") || name.StartsWith ("NOTICE")) {
+        // libjpeg-turbo keeps the IJG license, which its LICENSE.md defers to, in README.ijg.
+        if (name.StartsWith ("LICENSE") || name.StartsWith ("COPYING") || name.StartsWith ("NOTICE") || name == "README.IJG") {
             var target = Path.Combine (licenses, Path.GetRelativePath (source, file));
             Directory.CreateDirectory (Path.GetDirectoryName (target)!);
             File.Copy (file, target, overwrite: true);
@@ -322,7 +323,67 @@ void AvaloniaNative ()
     }
 
     Directory.CreateDirectory (avaloniaLicenses);
-    File.Copy (Path.Combine (clone, "licence.md"), Path.Combine (avaloniaLicenses, "licence.md"), overwrite: true);
+    foreach (var file in new[] { "licence.md", "NOTICE.md" })
+        File.Copy (Path.Combine (clone, file), Path.Combine (avaloniaLicenses, file), overwrite: true);
+}
+
+// One THIRD-PARTY-NOTICES.txt per package, holding the licenses of what is linked from it. licenses/ holds more,
+// including files for code that is not built. A missing file fails the pack, so that none is dropped unnoticed.
+void WriteNotices ()
+{
+    const string external = "third_party/externals/";
+    Notices ("SkiaSharp", licenses,
+        "This software is based in part on the work of the Independent JPEG Group.\n" +
+        "This product includes DNG technology under license by Adobe Systems Incorporated.",
+        ("Skia", "LICENSE"),
+        ("skcms", "modules/skcms/LICENSE"),
+        ("etc1", "third_party/etc1/LICENSE"),
+        ("Expat", external + "expat/COPYING"),
+        ("libjpeg-turbo", external + "libjpeg-turbo/LICENSE.md"),
+        ("libjpeg-turbo: IJG license", external + "libjpeg-turbo/README.ijg"),
+        ("libpng", external + "libpng/LICENSE"),
+        ("libwebp", external + "libwebp/COPYING"),
+        ("zlib", external + "zlib/LICENSE"),
+        ("Wuffs", external + "wuffs/LICENSE"),
+        ("piex", external + "piex/LICENSE"),
+        ("Adobe DNG SDK", external + "dng_sdk/LICENSE"));
+    Notices ("HarfBuzzSharp", licenses, "",
+        ("HarfBuzz", external + "harfbuzz/COPYING"));
+
+    // ANGLE's licenses are collected from only the directories it links, so all of them belong.
+    if (Directory.Exists (angles))
+        Notices ("ANGLE", angleLicenses, "", Directory
+            .EnumerateFiles (angleLicenses, "*", SearchOption.AllDirectories)
+            .Select (f => Path.GetRelativePath (angleLicenses, f).Replace ('\\', '/'))
+            .Order (StringComparer.Ordinal)
+            .Select (f => (f, f))
+            .ToArray ());
+
+    if (Directory.Exists (avalonias)) {
+        // Avalonia's notices are mostly about its managed code. Its native library carries some Chromium code.
+        var notice = File.ReadAllText (Path.Combine (avaloniaLicenses, "NOTICE.md")).ReplaceLineEndings ("\n");
+        var start = notice.IndexOf ("\n# Chromium\n", StringComparison.Ordinal);
+        if (start < 0)
+            throw new InvalidOperationException ("Avalonia's NOTICE.md changed; review the Chromium notice.");
+        var end = notice.IndexOf ("\n# ", start + 1, StringComparison.Ordinal);
+        Notices ("AvaloniaNative", avaloniaLicenses, notice[start..(end < 0 ? notice.Length : end)].Trim (),
+            ("Avalonia", "licence.md"));
+    }
+}
+
+void Notices (string package, string licenseRoot, string preface, params (string Title, string File)[] components)
+{
+    var text = new System.Text.StringBuilder ("THIRD-PARTY NOTICES\n\n" +
+        "Ship this file, or its contents, with any application that links this package's libraries.\n");
+    if (preface.Length > 0)
+        text.Append ('\n').Append (preface).Append ('\n');
+    foreach (var (title, file) in components)
+        text.Append ('\n').Append ('=', 100).Append ('\n').Append (title).Append ('\n').Append ('=', 100).Append ("\n\n")
+            .Append (File.ReadAllText (Path.Combine (licenseRoot, file)).TrimEnd ()).Append ('\n');
+
+    var directory = Path.Combine (root, "artifacts", "notices", package);
+    Directory.CreateDirectory (directory);
+    File.WriteAllText (Path.Combine (directory, "THIRD-PARTY-NOTICES.txt"), text.ToString ());
 }
 
 void Pack ()
@@ -331,6 +392,7 @@ void Pack ()
     if (rids.Count == 0 || !Directory.Exists (licenses))
         throw new InvalidOperationException ($"Nothing to pack under {natives}; run the native step first.");
     Console.WriteLine ("Packing " + string.Join (", ", rids));
+    WriteNotices ();
 
     // One package per operating system, named as SkiaSharp names its native assets.
     foreach (var (os, prefix) in new[] { ("Linux", "linux"), ("macOS", "osx"), ("Win32", "win") }) {

@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <None Include="../README.md" Pack="true" PackagePath="/" />
+    <None Include="../artifacts/notices/SkiaSharp/THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
     <None Include="../artifacts/licenses/**/*" Pack="true" PackagePath="licenses/" />
     <None Include="$(IntermediateOutputPath)$(PackageId).targets" Pack="true" PackagePath="buildTransitive/" />
     <!-- Filled in by the targets file so the version check knows what the archives were built from. -->
