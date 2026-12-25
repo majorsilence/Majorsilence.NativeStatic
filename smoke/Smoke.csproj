@@ -14,8 +14,12 @@
     <!-- Deliberately the older managed HarfBuzzSharp that Avalonia 12.2 asks for, over the newer native archive. -->
     <PackageReference Include="HarfBuzzSharp" Version="8.3.1.3" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.1.3" />
-    <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp" Version="$(SkiaPackageVersion)" />
-    <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp" Version="$(HarfBuzzPackageVersion)" />
+    <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp.Linux" Version="$(SkiaPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('linux-'))" />
+    <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.Linux" Version="$(HarfBuzzPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('linux-'))" />
+    <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp.macOS" Version="$(SkiaPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('osx-'))" />
+    <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.macOS" Version="$(HarfBuzzPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('osx-'))" />
+    <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp.Win32" Version="$(SkiaPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
+    <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.Win32" Version="$(HarfBuzzPackageVersion)" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
   </ItemGroup>
 
 </Project>

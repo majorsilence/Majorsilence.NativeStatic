@@ -15,9 +15,8 @@ The packages do not depend on Majorsilence.Forms; any SkiaSharp application can 
 | osx-x64, osx-arm64 | Scripted; not yet built |
 | ANGLE, libAvaloniaNative | Not started |
 
-One package carries every RID. For an **Avalonia** app these packages are not yet enough for a single file on
+There is one package per operating system. For an **Avalonia** app these packages are not yet enough for a single file on
 Windows, which also needs ANGLE (`av_libglesv2.dll`), or on macOS, which also needs `libAvaloniaNative.dylib`.
-The macOS archives are built without Metal, which Avalonia uses by default there.
 
 ## Use
 
@@ -26,8 +25,8 @@ The macOS archives are built without Metal, which Avalonia uses by default there
   <PublishAot>true</PublishAot>
 </PropertyGroup>
 <ItemGroup>
-  <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp" Version="4.159.0.1" />
-  <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp" Version="15.0.0.1001" />
+  <PackageReference Include="Majorsilence.NativeStatic.SkiaSharp.Linux" Version="4.159.0.1" />  <!-- also .macOS, .Win32 -->
+  <PackageReference Include="Majorsilence.NativeStatic.HarfBuzzSharp.Linux" Version="15.0.0.1001" />  <!-- also .macOS, .Win32 -->
 </ItemGroup>
 ```
 

@@ -183,7 +183,7 @@ string GnArguments ()
             lines.Add ($"clang_win=\"{llvm.Replace ('\\', '/')}\"");
     } else if (mac) {
         lines.Add ("min_macos_version=\"12.0\"");
-        lines.Add ("skia_use_metal=false");
+        lines.Add ("skia_use_metal=true");
     } else {
         lines.Add ("cc=\"clang\"");
         lines.Add ("cxx=\"clang++\"");
@@ -200,11 +200,16 @@ void Pack ()
         throw new InvalidOperationException ($"Nothing to pack under {natives}; run the native step first.");
     Console.WriteLine ("Packing " + string.Join (", ", rids));
 
-    foreach (var (project, version, upstream) in new[] {
-        ("SkiaSharp", Pin ("skiaPackageVersion"), Pin ("skiaSharpVersion")),
-        ("HarfBuzzSharp", Pin ("harfBuzzPackageVersion"), Pin ("harfBuzzSharpVersion")) })
-        Run (root, "dotnet", "pack", $"packaging/{project}.csproj", "-o", packages,
-            $"-p:Version={version}", $"-p:UpstreamVersion={upstream}");
+    // One package per operating system, named as SkiaSharp names its native assets.
+    foreach (var (os, prefix) in new[] { ("Linux", "linux"), ("macOS", "osx"), ("Win32", "win") }) {
+        if (!rids.Any (r => r.StartsWith (prefix + "-")))
+            continue;
+        foreach (var (project, version, upstream) in new[] {
+            ("SkiaSharp", Pin ("skiaPackageVersion"), Pin ("skiaSharpVersion")),
+            ("HarfBuzzSharp", Pin ("harfBuzzPackageVersion"), Pin ("harfBuzzSharpVersion")) })
+            Run (root, "dotnet", "pack", $"packaging/{project}.csproj", "-o", packages,
+                $"-p:Version={version}", $"-p:UpstreamVersion={upstream}", $"-p:NativeOs={os}", $"-p:RidPrefix={prefix}");
+    }
 
     // nuget.org refuses a package over 250 MB; find out here rather than at the push.
     foreach (var package in Directory.GetFiles (packages, "*.nupkg")) {
