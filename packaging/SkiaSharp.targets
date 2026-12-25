@@ -26,7 +26,7 @@
   <ItemGroup Condition="'$(_NativeStaticSkia)' == 'true' and $(RuntimeIdentifier.StartsWith('osx-'))">
     <NativeLibrary Include="$(_NativeStaticSkiaDir)*.a" />
     <NativeSystemLibrary Include="c++" />
-    <LinkerArg Include="-framework AppKit;-framework CoreFoundation;-framework CoreGraphics;-framework CoreServices;-framework CoreText;-framework Foundation;-framework OpenGL" />
+    <LinkerArg Include="-framework AppKit;-framework CoreFoundation;-framework CoreGraphics;-framework CoreServices;-framework CoreText;-framework Foundation;-framework Metal;-framework OpenGL" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(_NativeStaticSkia)' == 'true' and $(RuntimeIdentifier.StartsWith('win-'))">
