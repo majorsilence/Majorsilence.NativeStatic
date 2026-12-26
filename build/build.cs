@@ -63,7 +63,6 @@ async Task Native ()
         // ZipFile drops nothing we need, but scripts are run through python, so execute bits do not matter.
     }
 
-    EnableRawCodecDependencies ();
     // The pinned GN revision has no windows-arm64 binary; the x64 one runs there under emulation.
     if (windows && arch == "arm64") {
         var fetch = Path.Combine (source, "bin", "fetch-gn");
@@ -125,17 +124,6 @@ void CollectLicenses ()
     }
 }
 
-// mono/skia comments these two out of DEPS although its GN defaults use them.
-void EnableRawCodecDependencies ()
-{
-    var deps = Path.Combine (source, "DEPS");
-    var lines = File.ReadAllLines (deps);
-    for (var i = 0; i < lines.Length; i++)
-        if (lines[i].StartsWith ("  # \"third_party/externals/dng_sdk\"") || lines[i].StartsWith ("  # \"third_party/externals/piex\""))
-            lines[i] = "  " + lines[i][4..];
-    File.WriteAllLines (deps, lines);
-}
-
 // HarfBuzz initialises a constexpr from NAN, which clang rejects with the Windows SDK's definition of that macro
 // (seen with SDK 10.0.22621 on win-arm64). The value is only a sentinel read back through isnan.
 void MakeHarfBuzzNanConstant ()
@@ -176,7 +164,9 @@ string GnArguments ()
         "skia_use_harfbuzz=false",
         "skia_use_icu=false",
         "skia_use_partition_alloc=false",
-        "skia_use_piex=true",
+        // No RAW/DNG decoding, as in SkiaSharp's own native builds. It would bring Adobe's DNG SDK and its license terms.
+        "skia_use_dng_sdk=false",
+        "skia_use_piex=false",
         "skia_use_system_expat=false",
         "skia_use_system_libjpeg_turbo=false",
         "skia_use_system_libpng=false",
@@ -289,6 +279,10 @@ void CollectAngleLicenses (string angle)
             var name = Path.GetFileName (f).ToUpperInvariant ();
             return name.StartsWith ("LICENSE") || name.StartsWith ("COPYING") || name.StartsWith ("NOTICE");
         }));
+    // Present in the source but in none of the library: licenses of test pictures, ceval (only frame capture includes it)
+    // and libXNVCtrl (only the Linux X11 build).
+    string[] unused = [ "/Test/Images/", "src/third_party/ceval/", "src/third_party/libXNVCtrl/" ];
+    files.RemoveAll (f => unused.Any (u => Path.GetRelativePath (angle, f).Replace ('\\', '/').Contains (u)));
     foreach (var file in files) {
         var copy = Path.Combine (angleLicenses, Path.GetRelativePath (angle, file));
         Directory.CreateDirectory (Path.GetDirectoryName (copy)!);
@@ -341,8 +335,7 @@ void WriteNotices ()
 {
     const string external = "third_party/externals/";
     Notices ("SkiaSharp", licenses,
-        "This software is based in part on the work of the Independent JPEG Group.\n" +
-        "This product includes DNG technology under license by Adobe Systems Incorporated.",
+        "This software is based in part on the work of the Independent JPEG Group.",
         ("Skia", "LICENSE"),
         ("skcms", "modules/skcms/LICENSE"),
         ("etc1", "third_party/etc1/LICENSE"),
@@ -352,9 +345,7 @@ void WriteNotices ()
         ("libpng", external + "libpng/LICENSE"),
         ("libwebp", external + "libwebp/COPYING"),
         ("zlib", external + "zlib/LICENSE"),
-        ("Wuffs", external + "wuffs/LICENSE"),
-        ("piex", external + "piex/LICENSE"),
-        ("Adobe DNG SDK", external + "dng_sdk/LICENSE"));
+        ("Wuffs", external + "wuffs/LICENSE"));
     Notices ("HarfBuzzSharp", licenses, "",
         ("HarfBuzz", external + "harfbuzz/COPYING"));
 
@@ -457,7 +448,11 @@ void Smoke ()
     if (stray.Count > 0)
         throw new InvalidOperationException ("Dynamic libraries were published: " + string.Join (", ", stray));
 
-    Run (publish, Path.Combine (publish, windows ? "Smoke.exe" : "Smoke"));
+    // The smoke opens a window; Linux CI has no display, so it gets a virtual one.
+    if (windows || mac)
+        Run (publish, Path.Combine (publish, windows ? "Smoke.exe" : "Smoke"));
+    else
+        Run (publish, "xvfb-run", "-a", Path.Combine (publish, "Smoke"));
 }
 
 static void Run (string directory, string tool, params string[] arguments)

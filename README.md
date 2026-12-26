@@ -54,9 +54,6 @@ example in its documentation or an "About" screen. The individual license files 
 
 - **SkiaSharp packages:** your documentation must say "This software is based in part on the work of the Independent
   JPEG Group."
-- **SkiaSharp packages, commercial products:** they include Adobe's DNG SDK, for camera RAW images. Its license makes
-  whoever distributes it in a commercial product agree to defend and indemnify Adobe against claims arising from that
-  distribution. Read it before you ship.
 
 This is a summary and not legal advice. The license texts are what applies.
 
