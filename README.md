@@ -39,6 +39,10 @@ which Avalonia 12.2.2 uses), and the build fails if another is referenced.
 The referenced `SkiaSharp` version must be exactly the one the archives were built from; the build fails
 otherwise. Without `PublishAot` the packages change nothing.
 
+Skia is built with OpenGL everywhere, Vulkan on Linux and Windows, and Metal on macOS. Avalonia uses Vulkan only
+when the application asks for it (`X11PlatformOptions.RenderingMode` or `Win32PlatformOptions.RenderingMode`), and
+opens the system's Vulkan loader at run time.
+
 The operating system's libraries stay dynamic. On Linux that includes fontconfig and FreeType, and linking needs
 their development packages (`libfontconfig1-dev`, `libfreetype-dev`). Archives built on Ubuntu 24.04 set the
 oldest glibc the application can run on.

@@ -159,7 +159,9 @@ string GnArguments ()
         "skia_enable_skottie=true",
         "skia_enable_optimize_size=true",
         "skia_use_gl=true",
-        "skia_use_vulkan=false",
+        // Beside OpenGL, for Avalonia's Vulkan rendering mode. Not on macOS, where Avalonia offers none. The loader
+        // (libvulkan.so.1, vulkan-1.dll) is opened by the application at run time, so nothing extra is linked.
+        $"skia_use_vulkan={(mac ? "false" : "true")}",
         "skia_use_direct3d=false",
         "skia_use_harfbuzz=false",
         "skia_use_icu=false",
@@ -345,7 +347,10 @@ void WriteNotices ()
         ("libpng", external + "libpng/LICENSE"),
         ("libwebp", external + "libwebp/COPYING"),
         ("zlib", external + "zlib/LICENSE"),
-        ("Wuffs", external + "wuffs/LICENSE"));
+        ("Wuffs", external + "wuffs/LICENSE"),
+        // Linked on Linux and Windows only; the one notices file serves every operating system's package.
+        ("Vulkan headers", "include/third_party/vulkan/LICENSE"),
+        ("Vulkan Memory Allocator", external + "vulkanmemoryallocator/LICENSE.txt"));
     Notices ("HarfBuzzSharp", licenses, "",
         ("HarfBuzz", external + "harfbuzz/COPYING"));
 
@@ -451,8 +456,11 @@ void Smoke ()
     // The smoke opens a window; Linux CI has no display, so it gets a virtual one.
     if (windows || mac)
         Run (publish, Path.Combine (publish, windows ? "Smoke.exe" : "Smoke"));
-    else
+    else {
         Run (publish, "xvfb-run", "-a", Path.Combine (publish, "Smoke"));
+        // Again with Vulkan, on Mesa's software driver. The Windows runners have no Vulkan driver.
+        Run (publish, "xvfb-run", "-a", Path.Combine (publish, "Smoke"), "vulkan");
+    }
 }
 
 static void Run (string directory, string tool, params string[] arguments)

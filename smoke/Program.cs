@@ -39,7 +39,7 @@ Console.WriteLine ($"ink={ink} png={png.Size} glyphs={glyphs}");
 if (ink <= 100 || png.Size <= 100 || glyphs != 6)
     return 1;
 
-return WindowSmoke.Run ();
+return WindowSmoke.Run (vulkan: args.Contains ("vulkan"));
 
 // The call Avalonia's Skia backend makes. A machine without a Metal device still proves that it links.
 static void CheckMetal ()
