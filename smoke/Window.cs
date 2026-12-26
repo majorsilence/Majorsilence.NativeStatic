@@ -27,6 +27,10 @@ static class WindowSmoke
             // One mode each: with the default list Avalonia falls back to software without saying so.
             .With (new X11PlatformOptions { RenderingMode = vulkan
                 ? [X11RenderingMode.Vulkan] : [X11RenderingMode.Glx, X11RenderingMode.Software] })
+            // Avalonia 12.2 asks for Vulkan 1.1 by default. SkiaSharp 4's Skia takes the device's version to be available
+            // and cannot make a context when that is higher. Keep all three parts: Avalonia mangles a two-part Version.
+            .With (new Avalonia.Vulkan.VulkanOptions {
+                VulkanInstanceCreationOptions = new Avalonia.Vulkan.VulkanInstanceCreationOptions { VulkanVersion = new Version (1, 4, 0) } })
             .With (new Win32PlatformOptions { RenderingMode = vulkan ? [Win32RenderingMode.Vulkan] : [Win32RenderingMode.AngleEgl] })
             .With (new AvaloniaNativePlatformOptions { RenderingMode = [
                 AvaloniaNativeRenderingMode.Metal, AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })

@@ -43,6 +43,16 @@ Skia is built with OpenGL everywhere, Vulkan on Linux and Windows, and Metal on 
 when the application asks for it (`X11PlatformOptions.RenderingMode` or `Win32PlatformOptions.RenderingMode`), and
 opens the system's Vulkan loader at run time.
 
+With SkiaSharp 4, also ask for a newer Vulkan than Avalonia 12.2's default of 1.1, or its Vulkan mode draws nothing on a
+newer device. This is so with or without static linking. List another rendering mode after Vulkan as a fallback.
+
+```csharp
+.With (new VulkanOptions {
+    VulkanInstanceCreationOptions = new VulkanInstanceCreationOptions { VulkanVersion = new Version (1, 4, 0) } })
+```
+
+Give the version all three parts.
+
 The operating system's libraries stay dynamic. On Linux that includes fontconfig and FreeType, and linking needs
 their development packages (`libfontconfig1-dev`, `libfreetype-dev`). Archives built on Ubuntu 24.04 set the
 oldest glibc the application can run on.
