@@ -279,6 +279,10 @@ void CollectAngleLicenses (string angle)
             var name = Path.GetFileName (f).ToUpperInvariant ();
             return name.StartsWith ("LICENSE") || name.StartsWith ("COPYING") || name.StartsWith ("NOTICE");
         }));
+    // Present in the source but in none of the library: licenses of test pictures, ceval (only frame capture includes it)
+    // and libXNVCtrl (only the Linux X11 build).
+    string[] unused = [ "/Test/Images/", "src/third_party/ceval/", "src/third_party/libXNVCtrl/" ];
+    files.RemoveAll (f => unused.Any (u => Path.GetRelativePath (angle, f).Replace ('\\', '/').Contains (u)));
     foreach (var file in files) {
         var copy = Path.Combine (angleLicenses, Path.GetRelativePath (angle, file));
         Directory.CreateDirectory (Path.GetDirectoryName (copy)!);
@@ -444,7 +448,11 @@ void Smoke ()
     if (stray.Count > 0)
         throw new InvalidOperationException ("Dynamic libraries were published: " + string.Join (", ", stray));
 
-    Run (publish, Path.Combine (publish, windows ? "Smoke.exe" : "Smoke"));
+    // The smoke opens a window; Linux CI has no display, so it gets a virtual one.
+    if (windows || mac)
+        Run (publish, Path.Combine (publish, windows ? "Smoke.exe" : "Smoke"));
+    else
+        Run (publish, "xvfb-run", "-a", Path.Combine (publish, "Smoke"));
 }
 
 static void Run (string directory, string tool, params string[] arguments)

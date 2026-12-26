@@ -1,0 +1,85 @@
+// Opens a real window with the statically linked libraries under Avalonia and draws into it. Raster drawing to a bitmap
+// says nothing about the window system, the GPU backend or, on macOS, libAvaloniaNative; this does.
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
+using Avalonia.Themes.Simple;
+using Avalonia.Threading;
+using SkiaSharp;
+
+static class WindowSmoke
+{
+    // The backend Skia drew the window with, set by the first frame. Null until then.
+    public static volatile string? Backend;
+
+    public static int Run ()
+    {
+        // A window system that never answers must fail the job, not hang it.
+        new Thread (() => { Thread.Sleep (TimeSpan.FromSeconds (60)); Console.Error.WriteLine ("window: timed out"); Environment.Exit (2); })
+            { IsBackground = true }.Start ();
+
+        var code = AppBuilder.Configure<SmokeApp> ()
+            .UsePlatformDetect ()
+            // ANGLE only: with the default list Avalonia falls back to software without saying so.
+            .With (new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.AngleEgl] })
+            .With (new AvaloniaNativePlatformOptions { RenderingMode = [
+                AvaloniaNativeRenderingMode.Metal, AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
+            .StartWithClassicDesktopLifetime ([]);
+
+        Console.WriteLine ($"window: drawn with {Backend ?? "nothing"}");
+        if (Backend is null)
+            return 1;
+        return OperatingSystem.IsWindows () && Backend == "software" ? 1 : code;
+    }
+}
+
+sealed class SmokeApp : Application
+{
+    public override void Initialize () => Styles.Add (new SimpleTheme ());
+
+    public override void OnFrameworkInitializationCompleted ()
+    {
+        var desktop = (IClassicDesktopStyleApplicationLifetime) ApplicationLifetime!;
+        var panel = new StackPanel ();
+        panel.Children.Add (new TextBlock { Text = "Static window", FontSize = 24 });
+        panel.Children.Add (new Probe { Width = 200, Height = 60 });
+        desktop.MainWindow = new Window { Title = "smoke", Width = 320, Height = 200, Content = panel };
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds (200) };
+        timer.Tick += (_, _) => {
+            if (WindowSmoke.Backend is null)
+                return;
+            timer.Stop ();
+            desktop.Shutdown ();
+        };
+        timer.Start ();
+        base.OnFrameworkInitializationCompleted ();
+    }
+}
+
+sealed class Probe : Control
+{
+    public override void Render (DrawingContext context) => context.Custom (new Draw (new Rect (Bounds.Size)));
+
+    sealed class Draw (Rect bounds) : ICustomDrawOperation
+    {
+        public Rect Bounds => bounds;
+        public bool HitTest (Point p) => false;
+        public bool Equals (ICustomDrawOperation? other) => false;
+        public void Dispose () { }
+
+        public void Render (ImmediateDrawingContext context)
+        {
+            var feature = context.TryGetFeature<ISkiaSharpApiLeaseFeature> ()
+                ?? throw new InvalidOperationException ("Avalonia is not drawing with Skia.");
+            using var lease = feature.Lease ();
+            using var paint = new SKPaint { Color = SKColors.SteelBlue, IsAntialias = true };
+            lease.SkCanvas.DrawRoundRect (0, 0, (float) bounds.Width, (float) bounds.Height, 8, 8, paint);
+            WindowSmoke.Backend = lease.GrContext?.Backend.ToString () ?? "software";
+        }
+    }
+}

@@ -2,4 +2,5 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble
 RUN apt-get update && apt-get install --yes --no-install-recommends \
     build-essential ca-certificates clang curl fonts-dejavu-core git libfontconfig1-dev libfreetype-dev \
-    lld python3 unzip zlib1g-dev
+    lld python3 unzip zlib1g-dev \
+    libgl1 libgl1-mesa-dri libice6 libsm6 libx11-6 xauth xvfb
