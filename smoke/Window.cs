@@ -16,7 +16,7 @@ static class WindowSmoke
     // The backend Skia drew the window with, set by the first frame. Null until then.
     public static volatile string? Backend;
 
-    public static int Run ()
+    public static int Run (bool vulkan)
     {
         // A window system that never answers must fail the job, not hang it.
         new Thread (() => { Thread.Sleep (TimeSpan.FromSeconds (60)); Console.Error.WriteLine ("window: timed out"); Environment.Exit (2); })
@@ -24,14 +24,20 @@ static class WindowSmoke
 
         var code = AppBuilder.Configure<SmokeApp> ()
             .UsePlatformDetect ()
-            // ANGLE only: with the default list Avalonia falls back to software without saying so.
-            .With (new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.AngleEgl] })
+            // One mode each: with the default list Avalonia falls back to software without saying so.
+            .With (new X11PlatformOptions { RenderingMode = vulkan
+                ? [X11RenderingMode.Vulkan] : [X11RenderingMode.Glx, X11RenderingMode.Software] })
+            // Avalonia 12.2 asks for Vulkan 1.1 by default. SkiaSharp 4's Skia takes the device's version to be available
+            // and cannot make a context when that is higher. Keep all three parts: Avalonia mangles a two-part Version.
+            .With (new Avalonia.Vulkan.VulkanOptions {
+                VulkanInstanceCreationOptions = new Avalonia.Vulkan.VulkanInstanceCreationOptions { VulkanVersion = new Version (1, 4, 0) } })
+            .With (new Win32PlatformOptions { RenderingMode = vulkan ? [Win32RenderingMode.Vulkan] : [Win32RenderingMode.AngleEgl] })
             .With (new AvaloniaNativePlatformOptions { RenderingMode = [
                 AvaloniaNativeRenderingMode.Metal, AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
             .StartWithClassicDesktopLifetime ([]);
 
         Console.WriteLine ($"window: drawn with {Backend ?? "nothing"}");
-        if (Backend is null)
+        if (Backend is null || vulkan && Backend != "Vulkan")
             return 1;
         return OperatingSystem.IsWindows () && Backend == "software" ? 1 : code;
     }
